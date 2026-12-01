@@ -218,6 +218,7 @@ export function PlanPage({ profile, goals }: { profile: Profile; goals: Goal[] }
               const dayTasks = tasks.filter(({ scheduled_date }) => scheduled_date === date);
               const planned = dayTasks.reduce((total, item) => total + item.estimated_minutes, 0);
               const limit = profile.available_minutes[key];
+              const progressMax = limit || 1;
               return (
                 <section
                   className="day"
@@ -229,11 +230,16 @@ export function PlanPage({ profile, goals }: { profile: Profile; goals: Goal[] }
                     <div className="day-name" id={`day-${date}`}>{name}</div>
                     <div className="day-date">
                       <time dateTime={date}>{shortDate(date)}</time>
-                      {date === today && <span className="today-dot" aria-label="Сегодня" />}
+                      {date === today && (
+                        <>
+                          <span className="today-dot" aria-hidden="true" />
+                          <span className="sr-only">Сегодня</span>
+                        </>
+                      )}
                     </div>
                     <div className="day-budget" data-over={planned > limit || undefined}>
                       <span aria-label={`Запланировано ${planned} из ${limit} минут`}>{planned} / {limit} мин</span>
-                      <progress max={limit || 1} value={Math.min(planned, limit)} aria-label={`Нагрузка на ${name.toLowerCase()}`} />
+                      <progress max={progressMax} value={Math.min(planned, progressMax)} aria-label={`Нагрузка на ${name.toLowerCase()}`} />
                       {planned > limit && (
                         <span className="overload"><TriangleAlert size={14} aria-hidden="true" /> Лимит превышен</span>
                       )}
