@@ -1,0 +1,32 @@
+# Local configuration and workspace tooling
+.env
+.env.*
+!.env.example
+.codex/
+.idea/
+.vscode/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Local database and logs
+/data/
+/backend/data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+
+# Frontend
+node_modules/
+dist/
+*.tsbuildinfo

@@ -1,0 +1,689 @@
+openapi: 3.1.0
+info:
+  title: StudyAgent API
+  version: 0.1.0
+  description: HTTP-контракт локального приложения StudyAgent по разделу 12 ТЗ.
+servers:
+  - url: /
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        '200':
+          description: Сервис готов принимать запросы.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/profile:
+    get:
+      operationId: getProfile
+      responses:
+        '200':
+          description: Текущий профиль. На чистой базе возвращается профиль с начальными значениями.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Profile'}
+    patch:
+      operationId: updateProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProfileFields'}
+      responses:
+        '200':
+          description: Обновлённый профиль.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Profile'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/goals:
+    get:
+      operationId: listGoals
+      responses:
+        '200':
+          description: Список целей.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Goal'}
+    post:
+      operationId: createGoal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/GoalFields'}
+                - required: [title]
+      responses:
+        '201':
+          description: Новая цель.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Goal'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/goals/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    patch:
+      operationId: updateGoal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GoalFields'}
+      responses:
+        '200':
+          description: Обновлённая цель.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Goal'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/tasks:
+    get:
+      operationId: listTasks
+      parameters: [{$ref: '#/components/parameters/WeekStart'}]
+      responses:
+        '200':
+          description: Задачи всех целей за выбранную неделю.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Task'}
+        '422': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewTask'}
+      responses:
+        '201':
+          description: Новая задача в работе с источником manual.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Task'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/tasks/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    patch:
+      operationId: updateTask
+      description: Изменение статуса завершает задачу или возвращает её в работу. Повтор того же статуса сохраняет существующую дату выполнения.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskPatch'}
+      responses:
+        '200':
+          description: Обновлённая задача.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Task'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteTask
+      responses:
+        '204': {description: Задача удалена.}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/planning/runs:
+    get:
+      operationId: listPlanningRuns
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: Запуски в порядке от новых к старым.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PlanningRun'}
+        '422': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: startPlanningRun
+      description: |
+        Запрос ожидает завершения запуска. Режим generate доступен в первом прототипе, reschedule появляется в T09.
+        Для ошибки принятого запуска error.details.run_id позволяет открыть сохранённый запуск и его trace.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanningRunRequest'}
+            example:
+              goal_id: goal-id
+              week_start: '2026-12-07'
+              mode: generate
+              instructions: Хочу больше практики
+              supersedes_proposal_id: null
+      responses:
+        '201':
+          description: Запуск завершён, черновик сохранён.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanningRunResult'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '502': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        '504': {$ref: '#/components/responses/Error'}
+  /api/planning/runs/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: getPlanningRun
+      responses:
+        '200':
+          description: Сохранённый запуск.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanningRun'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/planning/runs/{id}/trace:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: listPlanningTrace
+      responses:
+        '200':
+          description: События запуска по возрастанию sequence.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TraceEvent'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/planning/proposals/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: getPlanProposal
+      responses:
+        '200':
+          description: Сохранённый черновик и расчёт времени на момент генерации.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanProposal'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/planning/proposals/{id}/approve:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: approvePlanProposal
+      description: Применяет весь черновик. Повтор после успешного применения возвращает тот же результат.
+      responses:
+        '200':
+          description: Сохранённый результат применения.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanApproval'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409':
+          description: Черновик устарел или его текущий статус не допускает подтверждения.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              example:
+                error:
+                  code: PLAN_STALE
+                  message: Задачи изменились. Составьте план заново.
+                  details: {}
+  /api/planning/proposals/{id}/reject:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: rejectPlanProposal
+      responses:
+        '200':
+          description: Отклонённый черновик. Повтор для rejected возвращает тот же черновик.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanProposal'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/materials:
+    get:
+      operationId: listMaterials
+      parameters:
+        - name: goal_id
+          in: query
+          schema: {$ref: '#/components/schemas/Id'}
+        - name: q
+          in: query
+          description: Подстрока в названии.
+          schema: {type: string}
+      responses:
+        '200':
+          description: Краткие сведения о материалах.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/MaterialSummary'}
+        '422': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createMaterial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/MaterialFields'}
+                - required: [title, text]
+      responses:
+        '201':
+          description: Новый материал.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Material'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/materials/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: getMaterial
+      responses:
+        '200':
+          description: Сохранённый материал.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Material'}
+        '404': {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: updateMaterial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MaterialFields'}
+      responses:
+        '200':
+          description: Обновлённый материал.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Material'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteMaterial
+      responses:
+        '204':
+          description: Материал и его чат удалены, связанные задачи сохранены со сброшенной ссылкой.
+        '404': {$ref: '#/components/responses/Error'}
+  /api/materials/{id}/messages:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: listMaterialMessages
+      responses:
+        '200':
+          description: Сообщения в порядке диалога.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ChatMessage'}
+        '404': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: sendMaterialMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChatRequest'}
+      responses:
+        '201':
+          description: Сохранённые запрос пользователя и ответ помощника.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatExchange'}
+        '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '502': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        '504': {$ref: '#/components/responses/Error'}
+  /api/progress:
+    get:
+      operationId: getProgress
+      parameters: [{$ref: '#/components/parameters/WeekStart'}]
+      responses:
+        '200':
+          description: Недельные показатели и общий прогресс.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Progress'}
+        '422': {$ref: '#/components/responses/Error'}
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+    WeekStart:
+      name: week_start
+      in: query
+      required: true
+      description: Понедельник в часовом поясе профиля.
+      schema: {type: string, format: date}
+  responses:
+    Error:
+      description: Ошибка приложения.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+  schemas:
+    Id:
+      type: string
+      minLength: 1
+    NullableId:
+      anyOf:
+        - {$ref: '#/components/schemas/Id'}
+        - {type: 'null'}
+    WeekdayLimits:
+      type: object
+      additionalProperties: false
+      required: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+      properties:
+        monday: {type: integer, minimum: 0, maximum: 1440}
+        tuesday: {type: integer, minimum: 0, maximum: 1440}
+        wednesday: {type: integer, minimum: 0, maximum: 1440}
+        thursday: {type: integer, minimum: 0, maximum: 1440}
+        friday: {type: integer, minimum: 0, maximum: 1440}
+        saturday: {type: integer, minimum: 0, maximum: 1440}
+        sunday: {type: integer, minimum: 0, maximum: 1440}
+    ProfileFields:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name: {type: string}
+        timezone: {type: string, description: Имя зоны IANA, example: Europe/Moscow}
+        skill_level: {type: string}
+        available_minutes: {$ref: '#/components/schemas/WeekdayLimits'}
+        preferred_task_minutes: {type: integer, minimum: 1, maximum: 1440}
+    Profile:
+      type: object
+      required: [id, display_name, timezone, skill_level, available_minutes, preferred_task_minutes]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        display_name: {type: string}
+        timezone: {type: string}
+        skill_level: {type: string}
+        available_minutes: {$ref: '#/components/schemas/WeekdayLimits'}
+        preferred_task_minutes: {type: integer, minimum: 1, maximum: 1440}
+    GoalFields:
+      type: object
+      additionalProperties: false
+      properties:
+        title: {type: string, minLength: 1}
+        description: {type: string}
+        starting_level: {type: string}
+        status:
+          $ref: '#/components/schemas/GoalStatus'
+          description: Если поле опущено при создании, цель получает статус active.
+    GoalStatus:
+      type: string
+      enum: [active, completed, archived]
+    Goal:
+      type: object
+      required: [id, title, description, starting_level, status]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        title: {type: string}
+        description: {type: string}
+        starting_level: {type: string}
+        status: {$ref: '#/components/schemas/GoalStatus'}
+    NewTask:
+      type: object
+      additionalProperties: false
+      required: [goal_id, title, scheduled_date, estimated_minutes]
+      properties:
+        goal_id: {$ref: '#/components/schemas/Id'}
+        title: {type: string, minLength: 1}
+        description: {type: string}
+        scheduled_date: {type: string, format: date}
+        estimated_minutes: {type: integer, minimum: 1}
+        material_id: {$ref: '#/components/schemas/NullableId'}
+    TaskStatus:
+      type: string
+      enum: [open, done]
+    TaskPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        title: {type: string, minLength: 1}
+        description: {type: string}
+        scheduled_date: {type: string, format: date}
+        estimated_minutes: {type: integer, minimum: 1}
+        material_id: {$ref: '#/components/schemas/NullableId'}
+        status: {$ref: '#/components/schemas/TaskStatus'}
+    Task:
+      type: object
+      required: [id, goal_id, title, description, scheduled_date, estimated_minutes, material_id, status, source, completed_at, completed_local_date]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        goal_id: {$ref: '#/components/schemas/Id'}
+        title: {type: string}
+        description: {type: string}
+        scheduled_date: {type: string, format: date}
+        estimated_minutes: {type: integer, minimum: 1}
+        material_id: {$ref: '#/components/schemas/NullableId'}
+        status: {$ref: '#/components/schemas/TaskStatus'}
+        source: {type: string, enum: [manual, ai]}
+        completed_at: {type: [string, 'null'], format: date-time}
+        completed_local_date: {type: [string, 'null'], format: date}
+    PlanningMode:
+      type: string
+      enum: [generate, reschedule]
+    PlanningRunRequest:
+      type: object
+      additionalProperties: false
+      required: [goal_id, week_start, mode]
+      properties:
+        goal_id: {$ref: '#/components/schemas/Id'}
+        week_start: {type: string, format: date, description: Понедельник выбранной недели.}
+        mode: {$ref: '#/components/schemas/PlanningMode'}
+        instructions: {type: [string, 'null']}
+        supersedes_proposal_id: {$ref: '#/components/schemas/NullableId'}
+    PlanningRunResult:
+      type: object
+      required: [run_id, status, proposal_id]
+      properties:
+        run_id: {$ref: '#/components/schemas/Id'}
+        status: {const: succeeded}
+        proposal_id: {$ref: '#/components/schemas/Id'}
+    PlanningRun:
+      type: object
+      required: [id, goal_id, week_start, mode, status, started_at, ended_at, proposal_id, error]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        goal_id: {$ref: '#/components/schemas/Id'}
+        week_start: {type: string, format: date}
+        mode: {$ref: '#/components/schemas/PlanningMode'}
+        status: {type: string, enum: [running, succeeded, failed]}
+        started_at: {type: string, format: date-time}
+        ended_at: {type: [string, 'null'], format: date-time}
+        proposal_id: {$ref: '#/components/schemas/NullableId'}
+        error:
+          anyOf:
+            - {$ref: '#/components/schemas/Error'}
+            - {type: 'null'}
+    TraceEvent:
+      type: object
+      required: [sequence, type, occurred_at, tool, data, duration_ms]
+      properties:
+        sequence: {type: integer, minimum: 1}
+        type: {type: string, enum: [run_started, tool_called, tool_finished, error, run_finished]}
+        occurred_at: {type: string, format: date-time}
+        tool: {type: [string, 'null']}
+        data: {type: object, additionalProperties: true, description: Только безопасные параметры и краткий результат.}
+        duration_ms: {type: [integer, 'null'], minimum: 0}
+    PlanChange:
+      oneOf:
+        - {$ref: '#/components/schemas/CreatePlanTask'}
+        - {$ref: '#/components/schemas/ReschedulePlanTask'}
+      discriminator:
+        propertyName: type
+        mapping:
+          create: '#/components/schemas/CreatePlanTask'
+          reschedule: '#/components/schemas/ReschedulePlanTask'
+    CreatePlanTask:
+      type: object
+      additionalProperties: false
+      required: [type, task]
+      properties:
+        type: {const: create}
+        task: {$ref: '#/components/schemas/NewTask'}
+        reason: {type: string, description: Краткое объяснение выбора задачи.}
+    ReschedulePlanTask:
+      type: object
+      additionalProperties: false
+      required: [type, task_id, old_date, new_date]
+      properties:
+        type: {const: reschedule}
+        task_id: {$ref: '#/components/schemas/Id'}
+        old_date: {type: string, format: date}
+        new_date: {type: string, format: date}
+        reason: {type: string, description: Краткое объяснение переноса.}
+    PlanProposal:
+      type: object
+      required: [id, run_id, status, summary, warnings, changes, unscheduled, daily_budget]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        run_id: {$ref: '#/components/schemas/Id'}
+        status: {type: string, enum: [pending, applied, rejected, superseded, stale]}
+        summary: {type: string}
+        warnings:
+          type: array
+          items: {type: string}
+        changes:
+          type: array
+          items: {$ref: '#/components/schemas/PlanChange'}
+        unscheduled:
+          type: array
+          items: {$ref: '#/components/schemas/UnscheduledTask'}
+        daily_budget:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items: {$ref: '#/components/schemas/DayBudget'}
+    UnscheduledTask:
+      type: object
+      required: [task_id, title, reason]
+      properties:
+        task_id: {$ref: '#/components/schemas/NullableId'}
+        title: {type: string}
+        reason: {type: string}
+    DayBudget:
+      type: object
+      required: [date, limit_minutes, before_minutes, after_minutes]
+      properties:
+        date: {type: string, format: date}
+        limit_minutes: {type: integer, minimum: 0}
+        before_minutes: {type: integer, minimum: 0}
+        after_minutes: {type: integer, minimum: 0}
+    PlanApproval:
+      type: object
+      required: [proposal_id, status, created_task_ids, rescheduled_task_ids]
+      properties:
+        proposal_id: {$ref: '#/components/schemas/Id'}
+        status: {const: applied}
+        created_task_ids:
+          type: array
+          items: {$ref: '#/components/schemas/Id'}
+        rescheduled_task_ids:
+          type: array
+          items: {$ref: '#/components/schemas/Id'}
+    MaterialFields:
+      type: object
+      additionalProperties: false
+      properties:
+        title: {type: string, minLength: 1}
+        text: {type: string, minLength: 1, maxLength: 20000}
+        goal_id: {$ref: '#/components/schemas/NullableId'}
+        source_url:
+          type: [string, 'null']
+          format: uri
+          pattern: '^https?://'
+    MaterialSummary:
+      type: object
+      required: [id, title, goal_id, source_url]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        title: {type: string}
+        goal_id: {$ref: '#/components/schemas/NullableId'}
+        source_url:
+          type: [string, 'null']
+          format: uri
+          pattern: '^https?://'
+    Material:
+      allOf:
+        - {$ref: '#/components/schemas/MaterialSummary'}
+        - type: object
+          required: [text]
+          properties:
+            text: {type: string, maxLength: 20000}
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 2000}
+        mode: {type: string, enum: [question, explain, summary, quiz], default: question}
+    ChatMessage:
+      type: object
+      required: [id, role, text, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        role: {type: string, enum: [user, assistant]}
+        text: {type: string}
+        created_at: {type: string, format: date-time}
+    ChatExchange:
+      type: object
+      required: [user_message, assistant_message]
+      properties:
+        user_message: {$ref: '#/components/schemas/ChatMessage'}
+        assistant_message: {$ref: '#/components/schemas/ChatMessage'}
+    Progress:
+      type: object
+      required: [week_start, planned_minutes, completed_minutes, planned_tasks, completed_tasks, total_completed_tasks, xp, level, xp_to_next_level, current_streak, best_streak, achievements]
+      properties:
+        week_start: {type: string, format: date}
+        planned_minutes: {type: integer, minimum: 0}
+        completed_minutes: {type: integer, minimum: 0}
+        planned_tasks: {type: integer, minimum: 0}
+        completed_tasks: {type: integer, minimum: 0}
+        total_completed_tasks: {type: integer, minimum: 0}
+        xp: {type: integer, minimum: 0}
+        level: {type: integer, minimum: 1}
+        xp_to_next_level: {type: integer, minimum: 1, maximum: 100}
+        current_streak: {type: integer, minimum: 0}
+        best_streak: {type: integer, minimum: 0}
+        achievements:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [first_step, three_day_streak, ten_tasks]}
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error: {$ref: '#/components/schemas/Error'}
+    Error:
+      type: object
+      required: [code, message, details]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        details: {type: object, additionalProperties: true}
