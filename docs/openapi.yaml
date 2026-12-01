@@ -139,6 +139,7 @@ paths:
       responses:
         '204': {description: Задача удалена.}
         '404': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
   /api/planning/runs:
     get:
       operationId: listPlanningRuns
@@ -454,7 +455,10 @@ components:
         title: {type: string, minLength: 1}
         description: {type: string}
         scheduled_date: {type: string, format: date}
-        estimated_minutes: {type: integer, minimum: 1}
+        estimated_minutes:
+          type: integer
+          minimum: 1
+          description: Backend отклоняет значения за пределами 64-битного целого SQLite.
         material_id: {$ref: '#/components/schemas/NullableId'}
     TaskStatus:
       type: string
@@ -466,7 +470,10 @@ components:
         title: {type: string, minLength: 1}
         description: {type: string}
         scheduled_date: {type: string, format: date}
-        estimated_minutes: {type: integer, minimum: 1}
+        estimated_minutes:
+          type: integer
+          minimum: 1
+          description: Backend отклоняет значения за пределами 64-битного целого SQLite.
         material_id: {$ref: '#/components/schemas/NullableId'}
         status: {$ref: '#/components/schemas/TaskStatus'}
     Task:
